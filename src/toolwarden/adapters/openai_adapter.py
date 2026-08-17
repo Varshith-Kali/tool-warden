@@ -29,17 +29,17 @@ class OpenAIAdapter(ClassifierAdapter):
                  base_url: str | None = None,
                  allow_custom_endpoint: bool = False,
                  client: object | None = None):
-        try:
-            import openai  # lazy: optional extra
-        except ImportError as exc:  # pragma: no cover
-            raise ClassifierConfigError(
-                "The 'openai' package is required for the OpenAI adapter. "
-                "Install with: pip install toolwarden[openai]"
-            ) from exc
-
         if client is not None:
+            # Dependency injection for tests — no SDK required.
             self._client = client
         else:
+            try:
+                import openai  # lazy: optional extra
+            except ImportError as exc:  # pragma: no cover
+                raise ClassifierConfigError(
+                    "The 'openai' package is required for the OpenAI adapter. "
+                    "Install with: pip install toolwarden[openai]"
+                ) from exc
             if not api_key:
                 raise ClassifierConfigError(
                     "OpenAI adapter requires an API key (BYOK). Set "

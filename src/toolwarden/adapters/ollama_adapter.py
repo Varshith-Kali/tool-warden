@@ -29,17 +29,17 @@ class OllamaAdapter(ClassifierAdapter):
     def __init__(self, model: str = DEFAULT_MODEL, host: str = DEFAULT_HOST,
                  allow_custom_endpoint: bool = False,
                  client: object | None = None):
-        try:
-            import ollama  # lazy: optional extra
-        except ImportError as exc:  # pragma: no cover
-            raise ClassifierConfigError(
-                "The 'ollama' package is required for the Ollama adapter. "
-                "Install with: pip install toolwarden[ollama]"
-            ) from exc
-
         if client is not None:
+            # Dependency injection for tests — no SDK required.
             self._client = client
         else:
+            try:
+                import ollama  # lazy: optional extra
+            except ImportError as exc:  # pragma: no cover
+                raise ClassifierConfigError(
+                    "The 'ollama' package is required for the Ollama adapter. "
+                    "Install with: pip install toolwarden[ollama]"
+                ) from exc
             # Ollama is local-only by design; the endpoint still goes through
             # the allowlist (localhost/127.0.0.1 are permitted hosts).
             validated = validate_endpoint(

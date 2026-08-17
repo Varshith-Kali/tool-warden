@@ -29,18 +29,17 @@ class AnthropicAdapter(ClassifierAdapter):
                  allow_custom_endpoint: bool = False,
                  max_tokens: int = DEFAULT_MAX_TOKENS,
                  client: object | None = None):
-        try:
-            import anthropic  # lazy: optional extra
-        except ImportError as exc:  # pragma: no cover
-            raise ClassifierConfigError(
-                "The 'anthropic' package is required for the Anthropic "
-                "adapter. Install with: pip install toolwarden[anthropic]"
-            ) from exc
-
         if client is not None:
-            # Dependency injection for tests.
+            # Dependency injection for tests — no SDK required.
             self._client = client
         else:
+            try:
+                import anthropic  # lazy: optional extra
+            except ImportError as exc:  # pragma: no cover
+                raise ClassifierConfigError(
+                    "The 'anthropic' package is required for the Anthropic "
+                    "adapter. Install with: pip install toolwarden[anthropic]"
+                ) from exc
             if not api_key:
                 raise ClassifierConfigError(
                     "Anthropic adapter requires an API key (BYOK). Set "
