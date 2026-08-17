@@ -16,3 +16,4 @@ node_modules/
 .listing.txt
 .DS_Store
 *.log
+tmp/
