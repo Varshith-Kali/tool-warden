@@ -1,0 +1,76 @@
+[build-system]
+requires = ["setuptools>=75.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "toolwarden"
+version = "1.0.0"
+description = "ToolWarden: self-hosted, embeddable security library for AI agents using the Model Context Protocol (MCP). Fingerprinting, BYOK classification, policy enforcement, and tamper-evident audit — in-process, never a proxy."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+authors = [{ name = "ToolWarden Contributors" }]
+keywords = ["mcp", "security", "ai-agents", "prompt-injection", "supply-chain", "audit"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+]
+# CORE RUNTIME DEPENDENCIES — deliberately minimal (see SECURITY.md §Supply Chain).
+# Every entry here is a supply-chain liability for a supply-chain-security tool;
+# additions require justification in the commit message that adds them.
+#   click   — CLI framework for scan/verify/approve/audit/ui commands.
+#   pydantic — runtime validation of lockfile/policy/verdict schemas (Rust core, fast).
+#   PyYAML  — policy DSL parsing (YAML is the policy file format; no safe stdlib YAML parser exists).
+# Provider SDKs (anthropic/openai/ollama/boto3) are OPTIONAL extras, never imported
+# unless the developer explicitly configures the classifier for that provider.
+dependencies = [
+    "click==8.4.1",
+    "pydantic==2.13.4",
+    "PyYAML==6.0.2",
+]
+
+[project.optional-dependencies]
+# Classifier provider adapters — install only what you use: pip install toolwarden[anthropic]
+anthropic = ["anthropic==0.122.0"]
+openai = ["openai==2.38.0"]
+ollama = ["ollama==0.6.2"]
+bedrock = ["boto3==1.43.16"]
+azure = ["openai==2.38.0"]
+# Local dashboard (`toolwarden ui`)
+ui = ["fastapi==0.115.13", "uvicorn==0.34.3"]
+dev = [
+    "pytest==9.1.1",
+    "pytest-asyncio==1.3.0",
+    "pytest-cov==7.1.0",
+    "pip-audit==2.10.1",
+]
+
+[project.scripts]
+toolwarden = "toolwarden.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/toolwarden/toolwarden"
+Documentation = "https://github.com/toolwarden/toolwarden/tree/main/docs"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+toolwarden = ["prompts/*.txt", "py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-q"
+markers = [
+    "network: tests that require network access (deselected by default in CI)",
+]
+
+[tool.coverage.run]
+source = ["toolwarden"]
+branch = true
