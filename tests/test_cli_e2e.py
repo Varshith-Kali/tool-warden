@@ -123,3 +123,82 @@ class TestEndToEnd:
         result = runner.invoke(main, ["--version"])
         assert result.exit_code == 0
         assert "toolwarden" in result.output
+
+
+class TestAuditCli:
+    def _make_log(self, tmp_path):
+        from toolwarden.audit import AuditLog
+        path = tmp_path / "audit.jsonl"
+        log = AuditLog(path)
+        log.append("tool.checked", {"tool": "a"})
+        log.append("tool.approved", {"tool": "b"})
+        return path
+
+    def test_audit_verify_clean(self, tmp_path):
+        path = self._make_log(tmp_path)
+        runner = CliRunner()
+        result = runner.invoke(main, ["audit", "verify",
+                                      "--log", str(path)])
+        assert result.exit_code == 0, result.output
+        assert "intact" in result.output
+        assert "2 records" in result.output
+
+    def test_audit_verify_tampered(self, tmp_path):
+        path = self._make_log(tmp_path)
+        lines = path.read_text(encoding="utf-8").splitlines()
+        raw = json.loads(lines[0])
+        raw["event"] = "forged"
+        lines[0] = json.dumps(raw)
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        runner = CliRunner()
+        result = runner.invoke(main, ["audit", "verify",
+                                      "--log", str(path)])
+        assert result.exit_code == 1
+        assert "FAILED" in result.output
+
+    def test_audit_verify_missing_log(self, tmp_path):
+        runner = CliRunner()
+        result = runner.invoke(main, ["audit", "verify",
+                                      "--log", str(tmp_path / "nope.jsonl")])
+        assert result.exit_code == 1
+
+    def test_audit_export_jsonl(self, tmp_path):
+        path = self._make_log(tmp_path)
+        runner = CliRunner()
+        result = runner.invoke(main, ["audit", "export",
+                                      "--log", str(path)])
+        assert result.exit_code == 0, result.output
+        assert len(result.output.splitlines()) == 2
+
+    def test_audit_export_csv_to_file(self, tmp_path):
+        path = self._make_log(tmp_path)
+        out = tmp_path / "export.csv"
+        runner = CliRunner()
+        result = runner.invoke(main, ["audit", "export",
+                                      "--log", str(path),
+                                      "--format", "csv",
+                                      "--output", str(out)])
+        assert result.exit_code == 0, result.output
+        lines = out.read_text(encoding="utf-8").splitlines()
+        assert lines[0] == "seq,ts,event,data,prev,hash"
+        assert len(lines) == 3
+
+    def test_audit_export_event_filter(self, tmp_path):
+        path = self._make_log(tmp_path)
+        runner = CliRunner()
+        result = runner.invoke(main, ["audit", "export",
+                                      "--log", str(path),
+                                      "--events", "tool.approved"])
+        assert result.exit_code == 0, result.output
+        lines = result.output.splitlines()
+        assert len(lines) == 1
+        assert json.loads(lines[0])["event"] == "tool.approved"
+
+    def test_audit_export_refuses_tampered(self, tmp_path):
+        path = self._make_log(tmp_path)
+        path.write_text("garbage\n", encoding="utf-8")
+        runner = CliRunner()
+        result = runner.invoke(main, ["audit", "export",
+                                      "--log", str(path)])
+        assert result.exit_code != 0
+        assert "refusing to export" in result.output

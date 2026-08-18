@@ -6,10 +6,14 @@ Standalone integrity tooling that works with NO LLM configuration at all:
     toolwarden verify   [--config PATH] [--lockfile PATH]
     toolwarden approve  SERVER/TOOL [--config PATH] [--lockfile PATH]
                         [--approver IDENTITY]
+    toolwarden audit verify [--log PATH]
+    toolwarden audit export [--log PATH] [--format jsonl|csv]
+                            [--events a,b] [--output PATH]
 
 Exit codes:
     0  success / verify clean
-    1  verify found drift, new, removed, or unreachable tools (fail-closed)
+    1  verify found drift, new, removed, or unreachable tools (fail-closed),
+       or the audit chain failed verification
     2  usage / configuration error
 """
 
@@ -18,10 +22,17 @@ from __future__ import annotations
 import getpass
 import os
 import sys
+from pathlib import Path
 
 import click
 
 from toolwarden import __version__
+from toolwarden.audit import (
+    DEFAULT_AUDIT_NAME,
+    AuditError,
+    export_audit_log,
+    verify_audit_log,
+)
 from toolwarden.config import ConfigError, discover_config, load_config_file
 from toolwarden.engine import (
     ServerSnapshot,
@@ -194,6 +205,62 @@ def approve(target, config, lockfile_path, approver):
     click.echo(note)
     lockfile.save(lockfile_path)
     click.echo(f"Wrote {lockfile_path}")
+
+
+@main.group()
+def audit() -> None:
+    """Inspect and export the tamper-evident audit log."""
+
+
+@audit.command("verify")
+@click.option("--log", "log_path", default=None,
+              help=f"Audit log path (default: {DEFAULT_AUDIT_NAME}).")
+def audit_verify(log_path):
+    """Verify the audit log hash chain.
+
+    Exits 0 when the chain is intact, 1 when any record fails verification
+    (tampering, truncation, or corruption — all treated as failures).
+    """
+    log_path = log_path or DEFAULT_AUDIT_NAME
+    result = verify_audit_log(log_path)
+    if result.ok:
+        click.echo(click.style(
+            f"audit: chain intact — {len(result.records)} records verified",
+            fg="green"))
+        sys.exit(0)
+    for error in result.errors:
+        click.echo(click.style(f"  ERROR  {error}", fg="red"))
+    click.echo(click.style("audit: FAILED — chain broken", fg="red"))
+    sys.exit(1)
+
+
+@audit.command("export")
+@click.option("--log", "log_path", default=None,
+              help=f"Audit log path (default: {DEFAULT_AUDIT_NAME}).")
+@click.option("--format", "fmt", default="jsonl",
+              type=click.Choice(["jsonl", "csv"]),
+              help="Export format.")
+@click.option("--events", "events", default=None,
+              help="Comma-separated event names to include (default: all).")
+@click.option("--output", "output", default=None,
+              help="Write to this file instead of stdout.")
+def audit_export(log_path, fmt, events, output):
+    """Export a VERIFIED audit log as JSONL or CSV.
+
+    Refuses to export (exit 1) if the chain does not verify — exporting a
+    tampered log as if it were trustworthy would be a lie by omission.
+    """
+    log_path = log_path or DEFAULT_AUDIT_NAME
+    wanted = [e.strip() for e in events.split(",")] if events else None
+    try:
+        text = export_audit_log(log_path, fmt=fmt, events=wanted)
+    except AuditError as exc:
+        raise click.ClickException(str(exc))
+    if output:
+        Path(output).write_text(text, encoding="utf-8")
+        click.echo(f"Wrote {output}")
+    else:
+        click.echo(text, nl=False)
 
 
 if __name__ == "__main__":
