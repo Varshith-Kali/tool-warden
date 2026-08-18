@@ -86,6 +86,9 @@ toolwarden approve filesystem/read_file --approver alice@example.com
 # 4. Inspect the tamper-evident audit log.
 toolwarden audit verify
 toolwarden audit export --format csv --output audit.csv
+
+# 5. Open the read-only local dashboard (requires the ui extra).
+toolwarden ui
 ```
 
 Commit `toolwarden.lock.json` to version control so approvals are reviewed

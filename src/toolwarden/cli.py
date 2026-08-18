@@ -9,6 +9,7 @@ Standalone integrity tooling that works with NO LLM configuration at all:
     toolwarden audit verify [--log PATH]
     toolwarden audit export [--log PATH] [--format jsonl|csv]
                             [--events a,b] [--output PATH]
+    toolwarden ui [--lockfile PATH] [--log PATH] [--host H] [--port P]
 
 Exit codes:
     0  success / verify clean
@@ -261,6 +262,35 @@ def audit_export(log_path, fmt, events, output):
         click.echo(f"Wrote {output}")
     else:
         click.echo(text, nl=False)
+
+
+@main.command()
+@click.option("--lockfile", "lockfile_path", default=None,
+              help=f"Lockfile path (default: {DEFAULT_LOCKFILE_NAME}).")
+@click.option("--log", "log_path", default=None,
+              help=f"Audit log path (default: {DEFAULT_AUDIT_NAME}).")
+@click.option("--host", "host", default="127.0.0.1", show_default=True,
+              help="Bind address. Keep on loopback unless you know why not.")
+@click.option("--port", "port", default=8765, show_default=True, type=int,
+              help="Port to listen on.")
+def ui(lockfile_path, log_path, host, port):
+    """Serve the read-only local dashboard.
+
+    Requires the ``ui`` extra: pip install "toolwarden[ui]".
+    """
+    try:
+        import uvicorn
+
+        from toolwarden.dashboard import create_app
+    except ImportError as exc:
+        raise click.ClickException(
+            f"the dashboard needs the 'ui' extra ({exc}). "
+            'Install it with: pip install "toolwarden[ui]"')
+    app = create_app(
+        lockfile_path=lockfile_path or DEFAULT_LOCKFILE_NAME,
+        audit_path=log_path or DEFAULT_AUDIT_NAME)
+    click.echo(f"ToolWarden dashboard: http://{host}:{port}")
+    uvicorn.run(app, host=host, port=port, log_level="warning")
 
 
 if __name__ == "__main__":
