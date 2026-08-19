@@ -125,6 +125,62 @@ class TestEndToEnd:
         assert "toolwarden" in result.output
 
 
+class TestUiBindGuardrail:
+    """Blueprint §5.5: the dashboard must refuse non-loopback binds unless
+    --allow-remote is passed, and warn even then."""
+
+    def test_non_loopback_bind_refused_by_default(self, tmp_path):
+        runner = CliRunner()
+        result = runner.invoke(main, [
+            "ui", "--host", "0.0.0.0",
+            "--lockfile", str(tmp_path / "l.json"),
+            "--log", str(tmp_path / "a.jsonl")])
+        assert result.exit_code != 0
+        assert "refusing to bind" in result.output
+        assert "--allow-remote" in result.output
+
+    def test_lan_address_bind_refused_by_default(self, tmp_path):
+        runner = CliRunner()
+        result = runner.invoke(main, [
+            "ui", "--host", "192.168.1.10",
+            "--lockfile", str(tmp_path / "l.json"),
+            "--log", str(tmp_path / "a.jsonl")])
+        assert result.exit_code != 0
+        assert "refusing to bind" in result.output
+
+    def test_non_loopback_bind_allowed_with_flag_and_warns(
+            self, tmp_path, monkeypatch):
+        import uvicorn
+
+        calls = []
+        monkeypatch.setattr(uvicorn, "run",
+                            lambda app, **kw: calls.append(kw))
+        runner = CliRunner()
+        result = runner.invoke(main, [
+            "ui", "--host", "0.0.0.0", "--allow-remote",
+            "--lockfile", str(tmp_path / "l.json"),
+            "--log", str(tmp_path / "a.jsonl")])
+        assert result.exit_code == 0, result.output
+        assert "WARNING" in result.output
+        assert calls and calls[0]["host"] == "0.0.0.0"
+
+    def test_loopback_bind_allowed_without_flag(self, tmp_path, monkeypatch):
+        import uvicorn
+
+        calls = []
+        monkeypatch.setattr(uvicorn, "run",
+                            lambda app, **kw: calls.append(kw))
+        runner = CliRunner()
+        result = runner.invoke(main, [
+            "ui", "--host", "127.0.0.1",
+            "--lockfile", str(tmp_path / "l.json"),
+            "--log", str(tmp_path / "a.jsonl")])
+        assert result.exit_code == 0, result.output
+        assert "WARNING" not in result.output
+        assert calls and calls[0]["host"] == "127.0.0.1"
+        assert calls[0]["port"] == 8765
+
+
 class TestAuditCli:
     def _make_log(self, tmp_path):
         from toolwarden.audit import AuditLog

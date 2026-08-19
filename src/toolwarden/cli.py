@@ -47,6 +47,18 @@ from toolwarden.mcp_client import McpClientError, StdioMcpClient
 
 __all__ = ["main"]
 
+#: Hosts considered loopback for the dashboard bind guardrail (§5.5).
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "[::1]"})
+
+
+def _is_loopback(host: str) -> bool:
+    """True when ``host`` binds only the local machine.
+
+    Anything else (``0.0.0.0``, ``::``, a LAN/public address) exposes the
+    dashboard to the network and is refused unless ``--allow-remote`` is set.
+    """
+    return host.strip().lower() in _LOOPBACK_HOSTS
+
 
 def _default_approver() -> str:
     try:
@@ -270,14 +282,32 @@ def audit_export(log_path, fmt, events, output):
 @click.option("--log", "log_path", default=None,
               help=f"Audit log path (default: {DEFAULT_AUDIT_NAME}).")
 @click.option("--host", "host", default="127.0.0.1", show_default=True,
-              help="Bind address. Keep on loopback unless you know why not.")
+              help="Bind address. Loopback only unless --allow-remote.")
 @click.option("--port", "port", default=8765, show_default=True, type=int,
               help="Port to listen on.")
-def ui(lockfile_path, log_path, host, port):
+@click.option("--allow-remote", is_flag=True, default=False,
+              help="Permit a non-loopback bind. Strongly discouraged: the "
+                   "dashboard is read-only but still exposes your approved "
+                   "tool surface and audit trail to the network.")
+def ui(lockfile_path, log_path, host, port, allow_remote):
     """Serve the read-only local dashboard.
 
-    Requires the ``ui`` extra: pip install "toolwarden[ui]".
+    Binds to 127.0.0.1 by default. A non-loopback bind (e.g. 0.0.0.0) is
+    REFUSED unless --allow-remote is passed, and even then a warning is
+    printed first. Requires the ``ui`` extra: pip install "toolwarden[ui]".
     """
+    if not _is_loopback(host):
+        if not allow_remote:
+            raise click.ClickException(
+                f"refusing to bind the dashboard to non-loopback host "
+                f"{host!r}: ToolWarden's dashboard is a local tool, not a "
+                "service. Re-run with --allow-remote only if you "
+                "understand that this exposes your lockfile and audit log "
+                "on the network.")
+        click.echo(click.style(
+            f"WARNING: binding the dashboard to {host!r} exposes your "
+            "approved tool surface and audit trail to the network. "
+            "This is not a supported deployment mode.", fg="yellow"))
     try:
         import uvicorn
 

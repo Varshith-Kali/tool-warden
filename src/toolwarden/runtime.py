@@ -199,5 +199,3 @@ class ToolWardenGuard:
             "output_safe": out_check.safe,
         })
         return decision, out_check, output
-
-        return "drifted"

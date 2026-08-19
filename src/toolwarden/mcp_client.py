@@ -125,6 +125,15 @@ class StdioMcpClient:
                 proc.stdin.close()
         except OSError:
             pass
+        # Reap the child: give it a moment to exit on stdin EOF, then kill.
+        try:
+            proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                pass
 
     # -- transport ---------------------------------------------------------
 
@@ -220,12 +229,3 @@ class StdioMcpClient:
             if not isinstance(cursor, str) or not cursor:
                 break
         return tools
-
-        try:
-            proc.wait(timeout=3)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            try:
-                proc.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                pass
